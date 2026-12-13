@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COLLECTION — Monthly & Weekly Totals</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: radial-gradient(circle at 15% 20%, #1b2845 0%, #0d1321 55%, #070a12 100%);
+      --glass: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.18);
+      --text: #f3f6fc;
+      --muted: #a6b3cc;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .glass-card {
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      font-weight: 600;
+    }
+
+    .header p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .file-btn {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(59, 130, 246, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 14px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.9rem;
+    }
+
+    input[type="file"] { display: none; }
+
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .mode-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      color: #fff;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .picker-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .picker-group label {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    select {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    select option { background: #0f172a; color: #fff; }
+
+    .summary-box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+    }
+
+    .summary-title { font-size: 0.85rem; color: var(--muted); }
+    .summary-amount { font-size: 1.75rem; font-weight: 600; color: #fff; margin-top: 4px; }
+    .summary-range { font-size: 0.82rem; color: var(--accent); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    th { color: var(--muted); font-weight: 500; }
+    td.amt { text-align: right; font-weight: 600; }
+    th.amt { text-align: right; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="glass-card header">
+      <div>
+        <h1>COLLECTION Totals</h1>
+        <p id="fileInfo">Select your workbook to view Monthly or Weekly totals by date</p>
+      </div>
+      <label class="file-btn">
+        Select Excel / CSV File
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+      </label>
+    </div>
+
+    <div class="glass-card" id="mainPanel" style="display:none;">
+      <div class="controls-row" style="margin-bottom: 16px;">
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" id="monthlyModeBtn">Monthly Wise</button>
+          <button type="button" class="mode-btn" id="weeklyModeBtn">Weekly Wise</button>
+        </div>
+
+        <div class="picker-group">
+          <label id="periodLabel" for="periodSelect">Month:</label>
+          <select id="periodSelect"></select>
+        </div>
+      </div>
+
+      <div class="summary-box" style="margin-bottom: 16px;">
+        <div>
+          <div class="summary-title" id="summaryTitle">Selected Period Total</div>
+          <div class="summary-amount" id="summaryAmount">Rs. 0</div>
+        </div>
+        <div class="summary-range" id="summaryRange"></div>
+      </div>
+
+      <div id="breakdownWrap"></div>
+    </div>
+
+    <div class="glass-card" id="emptyCard">
+      <div class="empty-state">
+        Click "Select Excel / CSV File" above. No cell/row numbers will be shown—only dates and totals.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_ROW_1BASED = 465; // Row 465
+    const START_COL_0BASED = 3; // Column D
+
+    let mode = 'monthly'; // 'monthly' | 'weekly'
+    let entries = []; // { date: Date, dateStr: string, amount: number, monthKey: string, weekKey: string, weekLabel: string }
+
+    const fileInput = document.getElementById('fileInput');
+    const monthlyModeBtn = document.getElementById('monthlyModeBtn');
+    const weeklyModeBtn = document.getElementById('weeklyModeBtn');
+    const periodSelect = document.getElementById('periodSelect');
+    const periodLabel = document.getElementById('periodLabel');
+    const breakdownWrap = document.getElementById('breakdownWrap');
+
+    function parseDateValue(val) {
+      if (!val) return null;
+      if (val instanceof Date && !isNaN(val)) {
+        return new Date(val.getFullYear(), val.getMonth(), val.getDate());
+      }
+      if (typeof val === 'number' && val > 20000 && val < 60000) {
+        const d = XLSX.SSF.parse_date_code(val);
+        if (d) return new Date(d.y, d.m - 1, d.d);
+      }
+      const s = String(val).trim();
+      const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmy) {
+        return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+      }
+      const dt = new Date(s);
+      return isNaN(dt) ? null : new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    }
+
+    function parseAmountValue(val) {
+      if (typeof val === 'number') return isFinite(val) ? val : 0;
+      const n = parseFloat(String(val || '').replace(/,/g, '').replace(/[^0-9.-]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function formatDateIN(dt) {
+      return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function getMonthKey(dt) {
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getWeekStart(dt) {
+      // Monday as start of week
+      const copy = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+      const day = copy.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      copy.setDate(copy.getDate() + diff);
+      return copy;
+    }
+
+    function getWeekKey(dt) {
+      const ws = getWeekStart(dt);
+      return `${ws.getFullYear()}-${String(ws.getMonth() + 1).padStart(2, '0')}-${String(ws.getDate()).padStart(2, '0')}`;
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, { type: 'array', cellDates: true });
+
+        const targetSheetName =
+          wb.SheetNames.find(n => n.trim().toUpperCase() === 'COLLECTION') ||
+          wb.SheetNames.find(n => n.trim().toUpperCase().includes('COLLECT')) ||
+          wb.SheetNames[0];
+
+        const sheet = wb.Sheets[targetSheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+        // Check A2 and A3 for reference date if column-level dates aren't present
+        const refDateA2 = parseDateValue((rows[1] && rows[1][0]) || '');
+        const refDateA3 = parseDateValue((rows[2] && rows[2][0]) || '');
+        const fallbackRefDate = refDateA2 || refDateA3;
+
+        const totalRow = rows[TOTAL_ROW_1BASED - 1] || [];
+        entries = [];
+
+        for (let c = START_COL_0BASED; c < totalRow.length; c++) {
+          const rawAmt = totalRow[c];
+          if (rawAmt === '' || rawAmt === null || rawAmt === undefined) continue;
+          const amount = parseAmountValue(rawAmt);
+
+          // Look for a date in this same column above row 465, else use A2/A3 date
+          let colDate = null;
+          for (let r = 0; r < TOTAL_ROW_1BASED - 1; r++) {
+            const candidate = parseDateValue((rows[r] && rows[r][c]) || '');
+            if (candidate) { colDate = candidate; break; }
+          }
+          const finalDate = colDate || fallbackRefDate;
+          if (!finalDate) continue;
+
+          const ws = getWeekStart(finalDate);
+          const we = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 6);
+
+          entries.push({
+            date: finalDate,
+            dateStr: formatDateIN(finalDate),
+            amount,
+            monthKey: getMonthKey(finalDate),
+            weekKey: getWeekKey(finalDate),
+            weekLabel: `${formatDateIN(ws)} - ${formatDateIN(we)}`
+          });
+        }
+
+        document.getElementById('fileInfo').textContent = `Sheet: ${targetSheetName} • ${file.name}`;
+        document.getElementById('emptyCard').style.display = 'none';
+        document.getElementById('mainPanel').style.display = 'block';
+
+        populateOptions();
+        renderSelected();
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    function populateOptions() {
+      periodSelect.innerHTML = '';
+      if (mode === 'monthly') {
+        periodLabel.textContent = 'Month:';
+        const months = [...new Set(entries.map(x => x.monthKey))].sort().reverse();
+        months.forEach(mKey => {
+          const [y, m] = mKey.split('-');
+          const lastDay = new Date(Number(y), Number(m), 0).getDate();
+          const label = new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('en-IN', {
+            month: 'long',
+            year: 'numeric'
+          });
+          const opt = document.createElement('option');
+          opt.value = mKey;
+          opt.textContent = `${label} (1 to ${lastDay})`;
+          periodSelect.appendChild(opt);
+        });
+      } else {
+        periodLabel.textContent = 'Week:';
+        const map = new Map();
+        entries.forEach(x => {
+          if (!map.has(x.weekKey)) map.set(x.weekKey, x.weekLabel);
+        });
+        [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).forEach(([k, lbl]) => {
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = lbl;
+          periodSelect.appendChild(opt);
+        });
+      }
+    }
+
+    function renderSelected() {
+      const val = periodSelect.value;
+      if (!val) {
+        document.getElementById('summaryAmount').textContent = 'Rs. 0';
+        document.getElementById('summaryRange').textContent = '';
+        breakdownWrap.innerHTML = '<div class="empty-state">No records for selected period.</div>';
+        return;
+      }
+
+      if (mode === 'monthly') {
+        const [yStr, mStr] = val.split('-');
+        const yearNum = Number(yStr);
+        const monthNum = Number(mStr);
+        const start = new Date(yearNum, monthNum - 1, 1);
+        const lastDay = new Date(yearNum, monthNum, 0).getDate();
+        const end = new Date(yearNum, monthNum - 1, lastDay);
+
+        const filtered = entries.filter(x => x.date >= start && x.date <= end);
+        const total = filtered.reduce((s, x) => s + x.amount, 0);
+
+        const monthName = start.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        document.getElementById('summaryTitle').textContent = `${monthName} Total`;
+        document.getElementById('summaryAmount').textContent = 'Rs. ' + Math.round(total).toLocaleString('en-IN');
+        document.getElementById('summaryRange').textContent =
+          `${formatDateIN(start)} to ${formatDateIN(end)} (${lastDay} days)`;
+
+        renderTable(filtered);
+      } else {
+        const filtered = entries.filter(x => x.weekKey === val);
+        const total = filtered.reduce((s, x) => s + x.amount, 0);
+        const label = filtered[0] ? filtered[0].weekLabel : val;
+
+        document.getElementById('summaryTitle').textContent = 'Weekly Total';
+        document.getElementById('summaryAmount').textContent = 'Rs. ' + Math.round(total).toLocaleString('en-IN');
+        document.getElementById('summaryRange').textContent = label;
+
+        renderTable(filtered);
+      }
+    }
+
+    function renderTable(rows) {
+      if (!rows.length) {
+        breakdownWrap.innerHTML = '<div class="empty-state">No date totals found in this range.</div>';
+        return;
+      }
+
+      let html = '<table><thead><tr><th>Date</th><th class="amt">Total</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        html += `<tr><td>${r.dateStr}</td><td class="amt">Rs. ${Math.round(r.amount).toLocaleString('en-IN')}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      breakdownWrap.innerHTML = html;
+    }
+
+    monthlyModeBtn.addEventListener('click', () => {
+      mode = 'monthly';
+      monthlyModeBtn.classList.add('active');
+      weeklyModeBtn.classList.remove('active');
+      populateOptions();
+      renderSelected();
+    });
+
+    weeklyModeBtn.addEventListener('click', () => {
+      mode = 'weekly';
+      weeklyModeBtn.classList.add('active');
+      monthlyModeBtn.classList.remove('active');
+      populateOptions();
+      renderSelected();
+    });
+
+    periodSelect.addEventListener('change', renderSelected);
+  </script>
+</body>
+</html>
