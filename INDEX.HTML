@@ -210,7 +210,7 @@
 
     <div class="glass-card" id="emptyCard">
       <div class="empty-state">
-        Click "Select Excel / CSV File" above. No cell/row numbers will be shown—only dates and totals.
+        Click "Select Excel / CSV File" above. Only dates and totals are shown.
       </div>
     </div>
   </div>
@@ -220,7 +220,7 @@
     const START_COL_0BASED = 3; // Column D
 
     let mode = 'monthly'; // 'monthly' | 'weekly'
-    let entries = []; // { date: Date, dateStr: string, amount: number, monthKey: string, weekKey: string, weekLabel: string }
+    let entries = [];
 
     const fileInput = document.getElementById('fileInput');
     const monthlyModeBtn = document.getElementById('monthlyModeBtn');
@@ -248,9 +248,13 @@
     }
 
     function parseAmountValue(val) {
-      if (typeof val === 'number') return isFinite(val) ? val : 0;
-      const n = parseFloat(String(val || '').replace(/,/g, '').replace(/[^0-9.-]/g, ''));
-      return isNaN(n) ? 0 : n;
+      if (val === '' || val === null || val === undefined) return NaN;
+      if (typeof val === 'number') return isFinite(val) ? val : NaN;
+      const str = String(val).trim();
+      if (!str || str === '-' || str.toLowerCase() === 'na' || str.toLowerCase() === 'n/a') return NaN;
+      const cleaned = str.replace(/,/g, '').replace(/[^0-9.-]/g, '');
+      const n = parseFloat(cleaned);
+      return isNaN(n) ? NaN : n;
     }
 
     function formatDateIN(dt) {
@@ -262,7 +266,6 @@
     }
 
     function getWeekStart(dt) {
-      // Monday as start of week
       const copy = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
       const day = copy.getDay();
       const diff = day === 0 ? -6 : 1 - day;
@@ -292,7 +295,7 @@
         const sheet = wb.Sheets[targetSheetName];
         const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
 
-        // Check A2 and A3 for reference date if column-level dates aren't present
+        // Check A2 and A3 for reference date
         const refDateA2 = parseDateValue((rows[1] && rows[1][0]) || '');
         const refDateA3 = parseDateValue((rows[2] && rows[2][0]) || '');
         const fallbackRefDate = refDateA2 || refDateA3;
@@ -301,11 +304,10 @@
         entries = [];
 
         for (let c = START_COL_0BASED; c < totalRow.length; c++) {
-          const rawAmt = totalRow[c];
-          if (rawAmt === '' || rawAmt === null || rawAmt === undefined) continue;
-          const amount = parseAmountValue(rawAmt);
+          const amount = parseAmountValue(totalRow[c]);
+          if (isNaN(amount)) continue;
 
-          // Look for a date in this same column above row 465, else use A2/A3 date
+          // Look for date in this column above row 465, or check A2/A3/row 2-3 in same column
           let colDate = null;
           for (let r = 0; r < TOTAL_ROW_1BASED - 1; r++) {
             const candidate = parseDateValue((rows[r] && rows[r][c]) || '');
