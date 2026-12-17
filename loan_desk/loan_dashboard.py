@@ -82,14 +82,26 @@ def build_onedrive_candidate_urls(url: str):
     url = url.strip()
     candidates = []
 
-    # 1. Microsoft Graph / OneDrive Personal Base64 Sharing API (Works best for 1drv.ms/x/c/... links)
+    # 1. Microsoft Graph / OneDrive Personal Base64 Sharing API
     b64 = base64.urlsafe_b64encode(url.encode("utf-8")).decode("utf-8").rstrip("=")
     encoded_share_id = f"u!{b64}"
     candidates.append(f"https://api.onedrive.com/v1.0/shares/{encoded_share_id}/root/content")
 
-    # 2. Fallback direct download query
+    # 2. Direct download query on original link
     sep = "&" if "?" in url else "?"
     candidates.append(f"{url}{sep}download=1")
+
+    # 3. Follow redirect and try OneDrive download / embed->download swap
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15, allow_redirects=True)
+        final_url = r.url
+        if "embed" in final_url:
+            candidates.append(final_url.replace("embed", "download"))
+        sep2 = "&" if "?" in final_url else "?"
+        candidates.append(f"{final_url}{sep2}download=1")
+    except Exception:
+        pass
+
     return candidates
 
 
