@@ -93,6 +93,14 @@ def build_onedrive_candidate_urls(url: str):
     return candidates
 
 @st.cache_data(ttl=120)
+def find_sheet(xl, target_name):
+    target = target_name.strip().upper()
+    for name in xl.sheet_names:
+        if name.strip().upper() == target:
+            return name
+    return None
+
+@st.cache_data(ttl=60)
 def fetch_and_load_url(url: str):
     headers = {"User-Agent": "Mozilla/5.0"}
     last_err = "ఫైల్ డౌన్‌లోడ్ అవ్వలేదు."
@@ -102,8 +110,12 @@ def fetch_and_load_url(url: str):
             # Check for valid .xlsx zip signature (PK\x03\x04)
             if resp.status_code == 200 and resp.content[:2] == b"PK":
                 xl = pd.ExcelFile(io.BytesIO(resp.content), engine="openpyxl")
-                coll_df = pd.read_excel(xl, sheet_name="COLLECTION", header=None)
-                data_df = pd.read_excel(xl, sheet_name="DATA", header=None) if "DATA" in xl.sheet_names else None
+                coll_sheet = find_sheet(xl, "COLLECTION")
+                data_sheet = find_sheet(xl, "DATA")
+                if coll_sheet is None:
+                    return None, None, f"ఈ ఫైల్‌లో 'COLLECTION' షీట్ లేదు. ఉన్న షీట్ పేర్లు: {xl.sheet_names}"
+                coll_df = pd.read_excel(xl, sheet_name=coll_sheet, header=None)
+                data_df = pd.read_excel(xl, sheet_name=data_sheet, header=None) if data_sheet else None
                 return coll_df, data_df, None
             else:
                 last_err = f"OneDrive నుండి Excel బదులు వెబ్ పేజీ వచ్చింది (Status {resp.status_code}). షేర్ సెట్టింగ్ 'Anyone with the link can view' ఉందో చెక్ చేయి."
@@ -111,12 +123,18 @@ def fetch_and_load_url(url: str):
             last_err = str(e)
     return None, None, last_err
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=60)
 def load_uploaded_bytes(file_bytes: bytes):
     xl = pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl")
-    coll_df = pd.read_excel(xl, sheet_name="COLLECTION", header=None)
-    data_df = pd.read_excel(xl, sheet_name="DATA", header=None) if "DATA" in xl.sheet_names else None
+    coll_sheet = find_sheet(xl, "COLLECTION")
+    data_sheet = find_sheet(xl, "DATA")
+    if coll_sheet is None:
+        st.error(f"ఈ ఫైల్‌లో 'COLLECTION' షీట్ లేదు. ఉన్న షీట్ పేర్లు: {xl.sheet_names}")
+        st.stop()
+    coll_df = pd.read_excel(xl, sheet_name=coll_sheet, header=None)
+    data_df = pd.read_excel(xl, sheet_name=data_sheet, header=None) if data_sheet else None
     return coll_df, data_df
+
 
 def parse_entry(val):
     if pd.isna(val):
