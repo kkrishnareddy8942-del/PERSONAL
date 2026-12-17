@@ -92,7 +92,7 @@ def build_onedrive_candidate_urls(url: str):
     candidates.append(f"{url}{sep}download=1")
     return candidates
 
-@st.cache_data(ttl=120)
+
 def find_sheet(xl, target_name):
     target = target_name.strip().upper()
     for name in xl.sheet_names:
